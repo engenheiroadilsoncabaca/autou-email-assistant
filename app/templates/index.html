@@ -1,0 +1,93 @@
+
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AutoU Email Assistant</title>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="icon" href="/static/logo.svg">
+  <style>
+    .glass { backdrop-filter: blur(8px); background: rgba(255,255,255,0.7); }
+    .spinner { border: 4px solid rgba(0,0,0,0.1); border-left-color: #000; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    pre { white-space: pre-wrap; }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-sky-50 via-white to-emerald-50">
+  <header class="max-w-5xl mx-auto px-4 py-8 flex items-center gap-4">
+    <img src="/static/logo.svg" class="w-10 h-10" alt="logo">
+    <div>
+      <h1 class="text-2xl font-bold">AutoU Email Assistant</h1>
+      <p class="text-slate-600 text-sm">Classifique emails e gere respostas automaticamente.</p>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pb-12">
+    <div class="grid md:grid-cols-2 gap-6">
+      <section class="glass rounded-2xl p-6 shadow">
+        <h2 class="font-semibold text-lg mb-2">1) Cole o texto do email ou envie um arquivo</h2>
+        <form id="email-form" class="space-y-3" hx-post="/process" hx-encoding="multipart/form-data" hx-target="#result" hx-swap="innerHTML" hx-indicator="#loading">
+          <textarea name="email_text" rows="10" placeholder="Cole aqui o conteúdo do email..." class="w-full p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-400"></textarea>
+          <div class="flex items-center gap-3">
+            <input type="file" name="file" accept=".txt,.pdf" class="block w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100"/>
+          </div>
+          <button class="px-4 py-2 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">Processar</button>
+          <div id="loading" class="htmx-indicator flex items-center gap-2 text-slate-600">
+            <div class="spinner"></div><span>Processando...</span>
+          </div>
+        </form>
+        <p class="text-xs text-slate-500 mt-3">Formatos aceitos: .txt, .pdf. O texto é limitado a 8.000 caracteres.</p>
+      </section>
+
+      <section id="result" class="glass rounded-2xl p-6 shadow">
+        <div class="text-slate-500">O resultado aparecerá aqui.</div>
+      </section>
+    </div>
+
+    <section class="mt-8 glass rounded-2xl p-6 shadow">
+      <h3 class="font-semibold mb-2">Como funciona</h3>
+      <ol class="list-decimal ml-5 space-y-1 text-slate-700">
+        <li>Pré-processamento com remoção de stopwords e stemming (PT/EN).</li>
+        <li>Classificação com OpenAI (se configurado) ou Hugging Face (zero-shot). Sem chave, usa regra simples.</li>
+        <li>Geração de resposta automática no mesmo idioma do email.</li>
+      </ol>
+      <p class="text-slate-500 text-sm mt-2">Dica: defina as variáveis <code>OPENAI_API_KEY</code> ou <code>HUGGINGFACEHUB_API_TOKEN</code> para qualidade superior.</p>
+    </section>
+  </main>
+
+  <template id="result-template"></template>
+
+  <script>
+    document.body.addEventListener("htmx:afterOnLoad", (evt) => {
+      try {
+        const data = JSON.parse(evt.detail.xhr.responseText);
+        const el = document.getElementById("result");
+        if (data.error) {
+          el.innerHTML = `<div class="text-red-700">${data.error}</div>`;
+          return;
+        }
+        el.innerHTML = `
+          <div class="flex items-center gap-2 mb-3">
+            <span class="text-xs uppercase tracking-wide text-slate-500">Categoria</span>
+            <span class="px-2 py-1 rounded-full ${data.category === "Produtivo" ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-800"}">${data.category}</span>
+            <span class="ml-auto text-xs text-slate-500">Confiança: ${(data.confidence*100).toFixed(1)}% <span class="text-slate-400">(${data.provider})</span></span>
+          </div>
+          <div>
+            <h4 class="font-semibold mb-1">Resposta sugerida</h4>
+            <pre class="bg-white/70 rounded-lg p-3 border border-slate-200">${data.reply || ""}</pre>
+          </div>
+          <div class="mt-4">
+            <h4 class="font-semibold mb-1">Trecho analisado</h4>
+            <pre class="bg-white/70 rounded-lg p-3 border border-slate-200">${(data.excerpt || "").replace(/[<>&]/g, (c)=>({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]))}</pre>
+          </div>
+        `;
+      } catch(e) {
+        // Not JSON? Render raw
+        document.getElementById("result").innerHTML = `<pre>${evt.detail.xhr.responseText}</pre>`;
+      }
+    });
+  </script>
+</body>
+</html>
